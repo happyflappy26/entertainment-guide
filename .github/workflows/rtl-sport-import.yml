@@ -1,16 +1,21 @@
+
 name: Entertainment Guide - RTL Sportimport
+
 on:
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+
     steps:
-      - name: Abhängigkeiten installieren
+      - name: Install dependencies
         run: python3 -m pip install --user beautifulsoup4 cryptography
-      - name: RTL Live-Events abrufen und verschlüsseln
+
+      - name: Fetch RTL Sport
         env:
           STREAMING_IMPORT_PASSWORD: ${{ secrets.STREAMING_IMPORT_PASSWORD }}
         run: |
@@ -21,55 +26,160 @@ jobs:
           from zoneinfo import ZoneInfo
           from bs4 import BeautifulSoup
           from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-          password=os.environ['STREAMING_IMPORT_PASSWORD']
-          if len(password)<16: raise SystemExit('Importpassphrase fehlt oder ist zu kurz')
-          url='https://plus.rtl.de/?view=Schedule'
-          req=urllib.request.Request(url,headers={'User-Agent':'EntertainmentGuide/0.5 (personal schedule test)','Accept':'text/html','Accept-Language':'de-DE'})
-          with urllib.request.urlopen(req,timeout=40) as response:
-              soup=BeautifulSoup(response.read(12000000),'html.parser')
-          heading=soup.find(lambda t:t.name in ('h1','h2','h3','h4') and 'Diese Live-Events erwarten euch' in t.get_text(' ',strip=True))
+
+          password = os.environ['STREAMING_IMPORT_PASSWORD']
+
+          if len(password) < 16:
+              raise SystemExit('Importpassphrase fehlt oder ist zu kurz')
+
+          url = 'https://plus.rtl.de/?view=Schedule'
+
+          req = urllib.request.Request(url, headers={
+              'User-Agent': 'EntertainmentGuide/0.5 (personal schedule test)',
+              'Accept': 'text/html',
+              'Accept-Language': 'de-DE'
+          })
+
+          with urllib.request.urlopen(req, timeout=40) as response:
+              print('HTTP-Status:', response.status)
+              print('Antwort-URL:', response.geturl())
+              print('Content-Type:', response.headers.get('Content-Type'))
+              soup = BeautifulSoup(response.read(12000000), 'html.parser')
+
+          heading = soup.find(
+              lambda t: t.name in ('h1', 'h2', 'h3', 'h4')
+              and 'Diese Live-Events erwarten euch' in t.get_text(' ', strip=True)
+          )
+
           if not heading:
-            print("Seitentitel:", soup.title.get_text(strip=True) if soup.title else "Fehlt")
-            print("HTML-Laenge:", len(str(soup)))
-            print("Anzahl Links:", len(soup.find_all("a")))
-            print("Anzahl Scripts:", len(soup.find_all("script")))
-            print("Ueberschriften:")
-              for h in soup.find_all(["h1", "h2", "h3", "h4"])[:30]:
-              print(h.get_text(" ", strip=True))
-            print("Live-Events im HTML:", "Live-Events" in str(soup))
-            print("Seitenanfang:", soup.get_text(" ", strip=True)[:500])
-            raise SystemExit("RTL-Diagnose abgeschlossen")
-    
-          pattern=re.compile(r'(?P<title>.+?)\s+(?P<sport>Fußball|NFL|American Football|Leichtathletik|Schwimmen|Handball|Tennis|Basketball|Motorsport|MMA|Radsport|Darts|Wintersport)\s*•\s*(?:Ab\s+\d+\s*•\s*)?(?:[A-Za-zÄÖÜäöü]+\.,?\s*)?(?P<date>\d{2}\.\d{2}\.\d{2}(?:\d{2})?),?\s+(?P<clock>\d{1,2}:\d{2})\s*Uhr',re.I)
-          rows={}; matched=0
-          for a in heading.find_all_next(['a','h1','h2','h3','h4']):
-              if a.name in ('h1','h2','h3','h4'):
-                  if a.name in ('h1','h2') and a.get_text(' ',strip=True): break
+              print('--- RTL DIAGNOSE ---')
+              print('Seitentitel:', soup.title.get_text(strip=True) if soup.title else 'Fehlt')
+              print('HTML-Laenge:', len(str(soup)))
+              print('Anzahl Links:', len(soup.find_all('a')))
+              print('Anzahl Scripts:', len(soup.find_all('script')))
+              print('Ueberschriften:', [h.get_text(' ', strip=True) for h in soup.find_all(['h1', 'h2', 'h3', 'h4'])[:30]])
+              print('Live-Events im HTML:', 'Live-Events' in str(soup))
+              print('Seitenanfang:', soup.get_text(' ', strip=True)[:1000])
+              raise SystemExit('RTL-Diagnose abgeschlossen')
+
+          pattern = re.compile(
+              r'(?P<title>.+?)\s+'
+              r'(?P<sport>Fußball|NFL|American Football|Leichtathletik|Schwimmen|Handball|Tennis|Basketball|Motorsport|MMA|Radsport|Darts|Wintersport)'
+              r'\s*•\s*(?:Ab\s+\d+\s*•\s*)?'
+              r'(?:[A-Za-zÄÖÜäöü]+\.,?\s*)?'
+              r'(?P<date>\d{2}\.\d{2}\.\d{2}(?:\d{2})?),?\s+'
+              r'(?P<clock>\d{1,2}:\d{2})\s*Uhr',
+              re.I
+          )
+
+          rows = {}
+          matched = 0
+
+          for a in heading.find_all_next(['a', 'h1', 'h2', 'h3', 'h4']):
+              if a.name in ('h1', 'h2', 'h3', 'h4'):
+                  if a.name in ('h1', 'h2') and a.get_text(' ', strip=True):
+                      break
                   continue
-              text=' '.join(a.get_text(' ',strip=True).split())
-              m=pattern.search(text) or pattern.search(a.get('aria-label',''))
-              if not m: continue
-              matched+=1
-              g=m['sport']; g={'American Football':'NFL','Motorsport':'Formel 1'}.get(g,g)
-              if g not in ['Fußball','NFL','Leichtathletik','Schwimmen','Handball','Tennis','Basketball','Radsport','Darts','Wintersport']: continue
-              date=m['date']; fmt='%d.%m.%Y' if len(date)==10 else '%d.%m.%y'
-              start=int(datetime.strptime(date+' '+m['clock'],fmt+' %H:%M').replace(tzinfo=ZoneInfo('Europe/Berlin')).timestamp()*1000)
-              if start<=time.time()*1000: continue
-              title=m['title'].strip(); link=urljoin(url,a.get('href',''))
-              if urlsplit(link).hostname!='plus.rtl.de': link=''
-              ident='rtl-'+hashlib.sha256((title.casefold()+'|'+str(start)).encode()).hexdigest()[:20]
-              rows[ident]=dict(id=ident,t=title,g=g,start=start,link=link,d='Angekündigtes Live-Event laut RTL+. Uhrzeit entspricht der Anbieterangabe.',highlight=bool(re.search(r'finale|super bowl|wm|em',title,re.I)),source=url)
-          print('Erkannte Veranstaltungskarten:',matched,'; zukünftige relevante Events:',len(rows))
-          if not matched or not rows: raise SystemExit('Keine zukünftigen relevanten Termine erkannt; bisherige Daten behalten')
-          payload=json.dumps(dict(version=1,stamp=int(time.time()*1000),rows=list(rows.values())),ensure_ascii=False).encode()
-          salt=os.urandom(16); iv=os.urandom(12)
-          key=hashlib.pbkdf2_hmac('sha256',password.encode(),salt,600000,32)
-          enc=lambda x:base64.b64encode(x).decode()
-          with open('rtl-sport-encrypted.json','w') as f: json.dump(dict(format='eg-rtl-encrypted-v1',salt=enc(salt),iv=enc(iv),data=enc(AESGCM(key).encrypt(iv,payload,None))),f)
+
+              text = ' '.join(a.get_text(' ', strip=True).split())
+              m = pattern.search(text) or pattern.search(a.get('aria-label', ''))
+
+              if not m:
+                  continue
+
+              matched += 1
+              g = m['sport']
+              g = {'American Football': 'NFL', 'Motorsport': 'Formel 1'}.get(g, g)
+
+              if g not in [
+                  'Fußball', 'NFL', 'Leichtathletik', 'Schwimmen',
+                  'Handball', 'Tennis', 'Basketball', 'Radsport',
+                  'Darts', 'Wintersport'
+              ]:
+                  continue
+
+              date = m['date']
+              fmt = '%d.%m.%Y' if len(date) == 10 else '%d.%m.%y'
+
+              start = int(
+                  datetime.strptime(
+                      date + ' ' + m['clock'],
+                      fmt + ' %H:%M'
+                  ).replace(
+                      tzinfo=ZoneInfo('Europe/Berlin')
+                  ).timestamp() * 1000
+              )
+
+              if start <= time.time() * 1000:
+                  continue
+
+              title = m['title'].strip()
+              link = urljoin(url, a.get('href', ''))
+
+              if urlsplit(link).hostname != 'plus.rtl.de':
+                  link = ''
+
+              ident = 'rtl-' + hashlib.sha256(
+                  (title.casefold() + '|' + str(start)).encode()
+              ).hexdigest()[:20]
+
+              rows[ident] = dict(
+                  id=ident,
+                  t=title,
+                  g=g,
+                  start=start,
+                  link=link,
+                  d='Angekündigtes Live-Event laut RTL+. Uhrzeit entspricht der Anbieterangabe.',
+                  highlight=bool(re.search(r'\b(finale|super bowl|wm|em)\b', title, re.I)),
+                  source=url
+              )
+
+          print('Erkannte Veranstaltungskarten:', matched)
+          print('Zukuenftige relevante Events:', len(rows))
+
+          if not matched or not rows:
+              raise SystemExit('Keine zukuenftigen relevanten Termine erkannt; bisherige Daten behalten')
+
+          payload = json.dumps(
+              dict(
+                  version=1,
+                  stamp=int(time.time() * 1000),
+                  rows=list(rows.values())
+              ),
+              ensure_ascii=False
+          ).encode()
+
+          salt = os.urandom(16)
+          iv = os.urandom(12)
+
+          key = hashlib.pbkdf2_hmac(
+              'sha256',
+              password.encode(),
+              salt,
+              600000,
+              32
+          )
+
+          enc = lambda x: base64.b64encode(x).decode()
+
+          with open('rtl-sport-encrypted.json', 'w') as f:
+              json.dump(
+                  dict(
+                      format='eg-rtl-encrypted-v1',
+                      salt=enc(salt),
+                      iv=enc(iv),
+                      data=enc(AESGCM(key).encrypt(iv, payload, None))
+                  ),
+                  f
+              )
+
+          print('Verschluesselter RTL-Sportimport erfolgreich erstellt')
           PY
-      - name: Verschlüsselte Importdatei bereitstellen
+
+      - name: Upload RTL Sport data
         uses: actions/upload-artifact@v4
         with:
           name: rtl-sport-import
           path: rtl-sport-encrypted.json
-          retention-days: 1
+          retention-days: 7
+          if-no-files-found: error
