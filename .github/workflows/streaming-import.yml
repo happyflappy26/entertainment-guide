@@ -1,0 +1,80 @@
+name: Entertainment Guide - Streamingimport
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Kryptografie installieren
+        run: python3 -m pip install --user cryptography
+      - name: Streamingdaten verschlüsselt vorbereiten
+        env:
+          STREAMING_API_KEY: ${{ secrets.STREAMING_API_KEY }}
+          STREAMING_IMPORT_PASSWORD: ${{ secrets.STREAMING_IMPORT_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import os, json, time, base64, urllib.request, urllib.parse, urllib.error
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          from hashlib import pbkdf2_hmac
+          key=os.environ['STREAMING_API_KEY']
+          password=os.environ['STREAMING_IMPORT_PASSWORD']
+          if not key or len(password)<16:
+              raise SystemExit('API-Key und Importpassphrase (mindestens 16 Zeichen) erforderlich')
+          names={'netflix':'Netflix','prime':'Prime Video','rtl':'RTL+','disney':'Disney+','apple':'Apple TV','hbo':'HBO Max','joyn':'Joyn','wow':'WOW','paramount':'Paramount+','magentatv':'MagentaTV','arte':'ARTE','zdf':'ZDF','crunchyroll':'Crunchyroll','curiosity':'Curiosity Stream','globoplay':'Globoplay','kanopy':'Kanopy','mubi':'Mubi','plutotv':'Pluto TV','zee5':'Zee5'}
+          rows={}
+          calls=0
+          def api(path, **params):
+              global calls
+              if calls>=24: return None
+              calls+=1
+              url='https://api.movieofthenight.com/v4'+path+'?'+urllib.parse.urlencode(dict(country='de',**params))
+              req=urllib.request.Request(url,headers={'X-API-Key':key,'Accept':'application/json'})
+              try:
+                  with urllib.request.urlopen(req,timeout=30) as r:
+                      print(path, r.status, 'Kontingent:',r.headers.get('X-Quota-Used','?'))
+                      return json.load(r)
+              except urllib.error.HTTPError as e:
+                  print(path,'HTTP',e.code)
+                  if e.code in (401,403,429): raise SystemExit('Abbruch: Authentifizierung oder Kontingent')
+                  return None
+          def store(data, service, section, highlight=False):
+              if not data: return
+              shows=data if isinstance(data,list) else data.get('shows',[])
+              if isinstance(shows,dict): shows=list(shows.values())
+              for s in shows:
+                  if not isinstance(s,dict) or not s.get('id') or not s.get('title'): continue
+                  opts=[o for o in s.get('streamingOptions',{}).get('de',[]) if o.get('service',{}).get('id')==service and o.get('type') in ('subscription','free')]
+                  if not opts and section!='Demnächst': continue
+                  if section=='Letzte Chance' and not any(o.get('expiresSoon') or o.get('expiresOn') for o in opts): continue
+                  ident='motn-'+str(s['id'])+'-'+service
+                  genres=s.get('genres') or []
+                  posters=s.get('imageSet',{}).get('verticalPoster',{}) or {}
+                  row=rows.setdefault(ident,dict(id=ident,t=s['title'],p=names[service],k='Serien' if s.get('showType')=='series' else 'Filme',g=genres[0].get('name','Unbekannt') if genres else 'Unbekannt',d=s.get('overview') or '',rating=round((s.get('rating') or 0)/10,1),season=s.get('seasonCount') or 0,poster=posters.get('w240') or posters.get('w480') or '',link=opts[0].get('link','') if opts else '',included=True,real=True,sections=[],section=section,highlight=False))
+                  if section not in row['sections']: row['sections'].append(section)
+                  row['highlight']=row['highlight'] or highlight
+          for service in ('netflix','prime','rtl'):
+              for change,section in [('new','Neu'),('expiring','Letzte Chance')]+([('upcoming','Demnächst')] if service!='rtl' else []):
+                  store(api('/changes',catalogs=service+'.subscription',change_type=change,item_type='show'),service,section)
+          for service in ('netflix','prime'):
+              for kind in ('movie','series'):
+                  store(api('/shows/top',service=service,show_type=kind),service,'Beliebt',True)
+          for service in ('rtl','disney','apple','hbo','wow','paramount','joyn','magentatv','arte','zdf','mubi','plutotv'):
+              store(api('/shows/search/filters',catalogs=service+'.subscription',order_by='popularity',order_direction='desc'),service,'Beliebt',True)
+          if not rows: raise SystemExit('Keine Daten; kein Import erstellt')
+          payload=json.dumps(dict(version=1,stamp=int(time.time()*1000),rows=list(rows.values())),ensure_ascii=False).encode()
+          salt=os.urandom(16); iv=os.urandom(12)
+          derived=pbkdf2_hmac('sha256',password.encode(),salt,600000,32)
+          cipher=AESGCM(derived).encrypt(iv,payload,None)
+          enc=lambda x:base64.b64encode(x).decode()
+          with open('streaming-encrypted.json','w') as f: json.dump(dict(format='eg-stream-encrypted-v1',salt=enc(salt),iv=enc(iv),data=enc(cipher)),f)
+          print('Titel:',len(rows),'API-Abfragen:',calls)
+          PY
+      - name: Verschlüsselte Importdatei bereitstellen
+        uses: actions/upload-artifact@v4
+        with:
+          name: streaming-import
+          path: streaming-encrypted.json
+          retention-days: 1
