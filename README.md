@@ -1,2 +1,2 @@
-# entertainment-guide
-Persönlicher TV- und Streamingguide
+# Entertainment Guide 0.1.0 – UI-Test
+Nur fiktive Beispieldaten. Keine API-Abrufe, keine Secrets, keine veröffentlichten echten Programmdaten. Dateien im Repository-Hauptverzeichnis hochladen, bestehende .github/workflows behalten. Settings > Pages > Deploy from a branch > main / (root). Alternativ lokal mit python -m http.server 8000 testen. IndexedDB speichert Einstellungen und Merkliste. Die Testversion umfasst die fünf Navigationsseiten, Onboarding, Suche, Detailansichten, Einstellungen und Backup. Nicht implementiert: echte Daten, externe Bilder, tatsächliche Live-Verifikation, Kalenderexport, Senderreihenfolge und vollständige Katalogsuche. Die Demo-Zeitansicht verwendet feste Zeitfenster. Keine Browser-Funktionsprüfung durchgeführt; JavaScript-Syntax geprüft.
