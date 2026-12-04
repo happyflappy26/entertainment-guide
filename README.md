@@ -18,5 +18,5 @@ Keine öffentliche Veröffentlichung der Programmdaten. Auch private Speicherung
 Quellen: https://github.com/Kaimandura/epg-de ; Streaming Availability API by Movie of the Night https://www.movieofthenight.com/about/api ; RTL Media Hub https://media.rtl.com/
 
 
-## Version 0.7.0
+## Version 0.8.0
 Nur die acht App-Dateien im öffentlichen Repository ersetzen. Private Workflows, Secrets und IndexedDB bleiben unverändert. Redaktioneller Kalender (Stand 04.12.2026) mit offiziellen Quellen in den Details; keine automatische Kalenderrecherche. Veranstaltungsdaten sind keine Sendetermine. Sport-Dubletten werden konservativ anhand gleicher normalisierter Titel, Sportart, Datum und Zeitnähe (45 Minuten) gruppiert. Allgemeine Sendungstitel bleiben separat. Empfehlungen nutzen Genrepräferenzen, Bewertungen, Neuheit und Toplisten im lokalen Bestand.
