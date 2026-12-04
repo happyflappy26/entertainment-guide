@@ -16,3 +16,7 @@ Update: acht Dateien dieses App-Archivs in das bisherige öffentliche App-Reposi
 Keine öffentliche Veröffentlichung der Programmdaten. Auch private Speicherung setzt voraus, dass die jeweiligen Anbieterbedingungen sie erlauben; dies ist keine abschließende Lizenzprüfung. RTL+ deckt bisher nur die erkannten Fußball- und NFL-Termine aus dem RTL Media Hub ab. Keine garantierte Hintergrundaktualisierung bei geschlossener PWA; beim nächsten Öffnen werden neue Daten geladen. Browser- und Live-Workflow-Test ausstehend; JavaScript- und Python-Syntax sowie YAML-Struktur geprüft. Designänderungen bewusst zurückgestellt.
 
 Quellen: https://github.com/Kaimandura/epg-de ; Streaming Availability API by Movie of the Night https://www.movieofthenight.com/about/api ; RTL Media Hub https://media.rtl.com/
+
+
+## Version 0.7.0
+Nur die acht App-Dateien im öffentlichen Repository ersetzen. Private Workflows, Secrets und IndexedDB bleiben unverändert. Redaktioneller Kalender (Stand 04.12.2026) mit offiziellen Quellen in den Details; keine automatische Kalenderrecherche. Veranstaltungsdaten sind keine Sendetermine. Sport-Dubletten werden konservativ anhand gleicher normalisierter Titel, Sportart, Datum und Zeitnähe (45 Minuten) gruppiert. Allgemeine Sendungstitel bleiben separat. Empfehlungen nutzen Genrepräferenzen, Bewertungen, Neuheit und Toplisten im lokalen Bestand.
