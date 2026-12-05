@@ -1,4 +1,4 @@
-# Entertainment Guide v0.8.6
+# Entertainment Guide v0.8.7
 
 ## Migration (public GitHub repository happyflappy26/entertainment-guide)
 1. Keep a personal backup. Disable the two scheduled import workflows in the private repository before enabling new ones, to avoid duplicate API calls.
@@ -11,10 +11,13 @@
 ## Limitations
 Public static app and encrypted snapshots can be downloaded by anybody. Strong encryption is not a server-side login or permission to redistribute; historical ciphertext may remain. Browser stores passphrase and decoded data locally; local storage is not encrypted. No third-party image or video files copied to GitHub. Images loaded directly. Sources and unresolved terms are documented in settings. Public workflows should not run on untrusted branches. GitHub scheduled runs may be delayed or disabled after inactivity. No live deployment performed by this package.
 
-## Update v0.8.6
+## Update v0.8.7
 The full usage notice is also accessible on the initial unlock screen without a password. It reuses the same notice as Settings. Existing unlock state and workflows remain unchanged.
 
 The usage notice describes actual data processing and links to source terms without a legal assessment.
 
-## v0.8.6
+## v0.8.7
 Acht App-Dateien ersetzen und nur den aktualisierten Streaming-Workflow unter .github/workflows/streaming-import.yml hochladen. Einmal ausführen oder den nächsten geplanten Lauf abwarten. Kontingent wird aus den API-Antwortheadern übernommen, sofern vorhanden. Genre-Ausblendung umfasst nach dem neuen Import alle gelieferten Genres. TV-Bild- und Logo-URLs stammen aus XMLTV; keine Bilder werden kopiert.
+
+## v0.8.7
+Acht App-Dateien ersetzen. Keine Workflow- oder Secret-Änderung. EPG-Parser wird einmal neu geladen. TV/Sport-Karten ohne funktionierende Bilder nutzen volle Textbreite, Sender sortierbar, Home je Rubrik drei Einträge mit Ausklappen, Primetime nach Genrepräferenz, Datum und Senderreihenfolge. Sporterkennung für Kinderformate und Magazine verschärft.
