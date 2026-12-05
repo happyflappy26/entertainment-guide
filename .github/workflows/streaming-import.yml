@@ -14,6 +14,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
       - name: Kryptografie installieren
         run: python3 -m pip install --user cryptography
       - name: Streamingdaten verschlüsselt vorbereiten
@@ -23,65 +27,124 @@ jobs:
         run: |
           python3 - <<'PY'
           import os, json, time, base64, urllib.request, urllib.parse, urllib.error
+          from pathlib import Path
+          from datetime import datetime, timezone
           from cryptography.hazmat.primitives.ciphers.aead import AESGCM
           from hashlib import pbkdf2_hmac
-          key=os.environ['STREAMING_API_KEY']
-          password=os.environ['STREAMING_IMPORT_PASSWORD']
-          if not key or len(password)<24:
-              raise SystemExit('API-Key und Importpassphrase (mindestens 16 Zeichen) erforderlich')
+          key=os.environ['STREAMING_API_KEY']; password=os.environ['STREAMING_IMPORT_PASSWORD']
+          if not key or len(password)<24: raise SystemExit('API-Key und mindestens 24 Zeichen Passwort erforderlich')
           names={'netflix':'Netflix','prime':'Prime Video','rtl':'RTL+','disney':'Disney+','apple':'Apple TV','hbo':'HBO Max','joyn':'Joyn','wow':'WOW','paramount':'Paramount+','magentatv':'MagentaTV','arte':'ARTE','zdf':'ZDF','crunchyroll':'Crunchyroll','curiosity':'Curiosity Stream','globoplay':'Globoplay','kanopy':'Kanopy','mubi':'Mubi','plutotv':'Pluto TV','zee5':'Zee5'}
-          rows={}
-          calls=0
-          quota={}
+          now=int(time.time()*1000); rows={}; status={}; quota={}; calls=0; successful=0
+          path=Path('streaming-encrypted.json'); previous={}
+          if path.exists():
+              try:
+                  obj=json.loads(path.read_text()); dec=base64.b64decode
+                  derived=pbkdf2_hmac('sha256',password.encode(),dec(obj['salt']),600000,32)
+                  previous=json.loads(AESGCM(derived).decrypt(dec(obj['iv']),dec(obj['data']),None))
+              except Exception: print('Bisheriger Snapshot nicht entschlüsselbar; neuer Aufbau')
+          for row in previous.get('rows',[]):
+              row['sections']=[s for s in row.get('sections',[row.get('section')]) if s]
+              row['sectionStamps']=row.get('sectionStamps') or {s:previous.get('stamp',0) for s in row['sections']}
+              row['sections']=[s for s in row['sections'] if now-row['sectionStamps'].get(s,0)<8*86400000]
+              if row['sections']: rows[row['id']]=row
+          status=previous.get('providerStatus') or {}
+          quota=previous.get('quota') or {}
           def api(path, **params):
               global calls
-              if calls>=24: return None
+              if calls>=27: raise SystemExit('Abruflimit erreicht; alten Snapshot behalten')
               calls+=1
-              url='https://api.movieofthenight.com/v4'+path+'?'+urllib.parse.urlencode(dict(country='de',**params))
+              url='https://api.movieofthenight.com/v4'+path+'?'+urllib.parse.urlencode(dict(country='de',output_language='de',**params))
               req=urllib.request.Request(url,headers={'X-API-Key':key,'Accept':'application/json'})
               try:
                   with urllib.request.urlopen(req,timeout=30) as r:
-                      print(path, r.status, 'Kontingent:',r.headers.get('X-Quota-Used','?'))
                       used=r.headers.get('X-Quota-Used'); granted=r.headers.get('X-Quota-Granted')
                       if used and granted and used.isdigit() and granted.isdigit():
-                          quota.update(used=int(used),limit=int(granted),stamp=int(time.time()*1000))
-                      if used and granted and used.isdigit() and granted.isdigit() and int(used)>=int(granted)-25:
-                          raise SystemExit('Kontingentreserve erreicht; vorherigen Datenstand behalten')
+                          quota.update(used=int(used),limit=int(granted),stamp=now)
+                          if int(used)>=int(granted)-25: raise SystemExit('Kontingentreserve erreicht; vorherigen Datenstand behalten')
                       return json.load(r)
               except urllib.error.HTTPError as e:
-                  print(path,'HTTP',e.code)
-                  if e.code in (401,403,429): raise SystemExit('Abbruch: Authentifizierung oder Kontingent')
-                  return None
-          def store(data, service, section, highlight=False):
-              if not data: return
-              shows=data if isinstance(data,list) else data.get('shows',[])
-              if isinstance(shows,dict): shows=list(shows.values())
-              for s in shows:
-                  if not isinstance(s,dict) or not s.get('id') or not s.get('title'): continue
-                  opts=[o for o in s.get('streamingOptions',{}).get('de',[]) if o.get('service',{}).get('id')==service and o.get('type') in ('subscription','free')]
-                  if not opts and section!='Demnächst': continue
-                  if section=='Letzte Chance' and not any(o.get('expiresSoon') or o.get('expiresOn') for o in opts): continue
-                  ident='motn-'+str(s['id'])+'-'+service
-                  genres=s.get('genres') or []
-                  posters=s.get('imageSet',{}).get('verticalPoster',{}) or {}
-                  row=rows.setdefault(ident,dict(id=ident,t=s['title'],p=names[service],k='Serien' if s.get('showType')=='series' else 'Filme',g=genres[0].get('name','Unbekannt') if genres else 'Unbekannt',genres=[g.get('name','Unbekannt') for g in genres if isinstance(g,dict)],d=s.get('overview') or '',rating=round((s.get('rating') or 0)/10,1),season=s.get('seasonCount') or 0,poster=posters.get('w240') or posters.get('w480') or '',link=opts[0].get('link','') if opts else '',included=True,real=True,sections=[],section=section,highlight=False))
-                  if section not in row['sections']: row['sections'].append(section)
-                  row['highlight']=row['highlight'] or highlight
-          for service in ('netflix','prime','rtl'):
-              for change,section in [('new','Neu'),('expiring','Letzte Chance')]+([('upcoming','Demnächst')] if service!='rtl' else []):
-                  store(api('/changes',catalogs=service+'.subscription',change_type=change,item_type='show'),service,section)
-          for service in ('netflix','prime'):
-              for kind in ('movie','series'):
-                  store(api('/shows/top',service=service,show_type=kind),service,'Beliebt',True)
-          for service in ('rtl','disney','apple','hbo','wow','paramount','joyn','magentatv','arte','zdf','mubi','plutotv'):
-              store(api('/shows/search/filters',catalogs=service+'.subscription',order_by='popularity',order_direction='desc'),service,'Beliebt',True)
-          if not rows: raise SystemExit('Keine Daten; kein Import erstellt')
-          payload=json.dumps(dict(version=1,stamp=int(time.time()*1000),rows=list(rows.values()),quota=quota or None),ensure_ascii=False).encode()
-          salt=os.urandom(16); iv=os.urandom(12)
-          derived=pbkdf2_hmac('sha256',password.encode(),salt,600000,32)
-          cipher=AESGCM(derived).encrypt(iv,payload,None)
+                  if e.code in (401,403,429): raise SystemExit('API-Authentifizierung/Kontingent: HTTP '+str(e.code))
+                  print(path, 'HTTP',e.code,params); return None
+              except (OSError,ValueError) as e:
+                  print(path,type(e).__name__); return None
+          
+          def catalogs(services): return ','.join(s+'.'+t for s in services for t in ('subscription','free'))
+          def record(show, service, section, option=None, change=None):
+              if not isinstance(show,dict) or not show.get('id') or not show.get('title'): return False
+              ident='motn-'+str(show['id'])+'-'+service; gs=show.get('genres') or []; posters=(show.get('imageSet') or {}).get('verticalPoster') or {}
+              row=rows.setdefault(ident,dict(id=ident,sections=[],sectionStamps={}))
+              row.update(t=show['title'],p=names[service],k='Serien' if show.get('showType')=='series' else 'Filme',g=gs[0].get('name','Unbekannt') if gs else 'Unbekannt',genres=[g.get('name','Unbekannt') for g in gs if isinstance(g,dict)],d=show.get('overview') or '',rating=round((show.get('rating') or 0)/10,1),season=show.get('seasonCount') or 0,poster=posters.get('w240') or posters.get('w480') or '',included=True,real=True)
+              if (option or change or {}).get('link'): row['link']=(option or change)['link']
+              if section not in row['sections']: row['sections'].append(section)
+              row['sectionStamps'][section]=now
+              if change and change.get('timestamp'): row.setdefault('changeDates',{})[section]=change['timestamp']*1000
+              return True
+          
+          def clear_section(s,section):
+              for r in rows.values():
+                  if r.get('p')==names[s] and section in r['sections']:
+                      r['sections'].remove(section); r.get('sectionStamps',{}).pop(section,None);r.get('changeDates',{}).pop(section,None)
+          def report(s,section,n,more=False):
+              status.setdefault(names[s],{})[section]=str(n)+' Titel'+(' (erste Seite)' if more else '')+' · '+datetime.now(timezone.utc).strftime('%d.%m.')
+              print(names[s],section,status[names[s]][section])
+          def failed(services,section):
+              for s in services: status.setdefault(names[s],{})[section]='Abruf fehlgeschlagen; bisheriger Stand bleibt'
+          
+          def options(show,s): return [o for o in (show.get('streamingOptions') or {}).get('de',[]) if (o.get('service') or {}).get('id')==s and o.get('type') in ('subscription','free')]
+          def popular(s):
+              global successful
+              result=api('/shows/search/filters',catalogs=catalogs([s]),order_by='popularity_1week',order_direction='desc',series_granularity='show')
+              if not isinstance(result,dict) or not isinstance(result.get('shows'),list): failed([s],'Beliebt');return
+              clear_section(s,'Beliebt'); n=0
+              for show in result['shows']:
+                  opts=options(show,s)
+                  if opts: n+=record(show,s,'Beliebt',opts[0])
+              successful+=1;report(s,'Beliebt',n,result.get('hasMore'))
+          def changes(services,typ,section):
+              global successful
+              result=api('/changes',catalogs=catalogs(services),change_type=typ,item_type='show',**({'include_unknown_dates':'true'} if typ!='new' else {}))
+              if not isinstance(result,dict) or not isinstance(result.get('changes'),list) or not isinstance(result.get('shows'),(dict,list)): failed(services,section);return
+              shows=result['shows']; shows=shows if isinstance(shows,dict) else {str(x['id']):x for x in shows if isinstance(x,dict) and 'id'in x}
+              found={s:[] for s in services}
+              for ch in result['changes']:
+                  s=(ch.get('service') or {}).get('id');show=shows.get(str(ch.get('showId')))
+                  if s not in found or ch.get('streamingOptionType') not in ('subscription','free') or not show:continue
+                  opts=options(show,s)
+                  if typ=='new' and not opts:continue
+                  found[s].append((show,opts[0] if opts else None,ch))
+              for s in services:
+                  # A truncated combined page cannot establish that an absent title is gone.
+                  if not result.get('hasMore'):clear_section(s,section)
+                  for show,opt,ch in found[s]:record(show,s,section,opt,ch)
+                  report(s,section,len({str(a[0]['id']) for a in found[s]}),result.get('hasMore'))
+              successful+=1
+          
+          services=list(names); day=int(time.time()//86400)
+          # Bootstrap one individual catalog for every provider, then rotate individual catalog calls daily.
+          bootstrap=not previous.get('providerStatus')
+          if bootstrap:
+              for s in services:popular(s)
+          else:
+              for j in range(9):popular(services[(day*9+j)%len(services)])
+          # Rotate group membership so large catalogs do not always compete with the same services.
+          rot=services[day%len(services):]+services[:day%len(services)]
+          for i in range(0,len(rot),3):changes(rot[i:i+3],'new','Neu')
+          if not bootstrap:
+              for i in range(0,len(rot),3):changes(rot[i:i+3],'expiring','Letzte Chance')
+              future=['netflix','prime','disney','apple','hbo','mubi','arte','wow']
+              for i in range(0,len(future),3):changes(future[i:i+3],'upcoming','Demnächst')
+          for r in rows.values():
+              # Expired announced changes are not kept as future events.
+              for section in ['Demnächst','Letzte Chance']:
+                  if r.get('changeDates',{}).get(section,now+1)<=now and section in r['sections']:r['sections'].remove(section)
+              r['section']=r['sections'][0] if r['sections'] else ''
+              r['highlight']='Beliebt' in r['sections']
+          rows=[r for r in rows.values() if r['sections']]
+          if not successful or not rows: raise SystemExit('Keine brauchbaren Daten; alten Snapshot behalten')
+          payload=json.dumps(dict(version=1,stamp=now,rows=rows,quota=quota or None,providerStatus=status),ensure_ascii=False).encode()
+          salt=os.urandom(16);iv=os.urandom(12); derived=pbkdf2_hmac('sha256',password.encode(),salt,600000,32)
           enc=lambda x:base64.b64encode(x).decode()
-          with open('streaming-encrypted.json','w') as f: json.dump(dict(format='eg-stream-encrypted-v1',salt=enc(salt),iv=enc(iv),data=enc(cipher)),f)
+          path.write_text(json.dumps(dict(format='eg-stream-encrypted-v1',salt=enc(salt),iv=enc(iv),data=enc(AESGCM(derived).encrypt(iv,payload,None)))))
           print('Titel:',len(rows),'API-Abfragen:',calls)
           PY
 
