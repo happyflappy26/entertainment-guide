@@ -22,8 +22,16 @@ Acht App-Dateien ersetzen und nur den aktualisierten Streaming-Workflow unter .g
 ## v0.8.7
 Acht App-Dateien ersetzen. Keine Workflow- oder Secret-Änderung. EPG-Parser wird einmal neu geladen. TV/Sport-Karten ohne funktionierende Bilder nutzen volle Textbreite, Sender sortierbar, Home je Rubrik drei Einträge mit Ausklappen, Primetime nach Genrepräferenz, Datum und Senderreihenfolge. Sporterkennung für Kinderformate und Magazine verschärft.
 
-### v0.8.8
+### v0.8.9
 - TV: unabhängige Senderkarten, Wischen oder Pfeile, gesamter verfügbarer ausgewählter Tag; Jetzt/20:15/22:00 setzen alle Karten zurück. Kein Sortierwechsel oder Ganzer Tag mehr.
 - Einheitliches Streaming-Coverlayout; mitwandernde Rubriküberschriften nur auf Streaming.
 - Bereichsfarben in Dark/Light Mode; nur aktiver Navigationspunkt farbig.
 - Update: acht App-Dateien ersetzen. Workflows, verschlüsselte Daten und Secrets unverändert.
+
+### v0.8.9 – Performance und Datenversorgung
+Acht App-Dateien ersetzen UND `.github/workflows/streaming-import.yml` aktualisieren; danach den Streaming-Workflow einmal manuell starten. Die übrigen Workflows, Secrets und Anmeldung bleiben unverändert.
+- Fingergeführter TV-Slider mit jeweils drei gerenderten Slides, Animation und unabhängiger Sendernavigation.
+- TV-Index, gecachte Sportzusammenführung, nur seitenrelevante Berechnungen, Fortschrittsupdates ohne globales Rendering; Streaminglisten zunächst 18 Titel je Rubrik.
+- 19 bisher bekannte Anbieter-IDs werden gleich behandelt. Erster Lauf: je Anbieter individuelle Beliebtheitsabfrage plus sieben gruppierte Neuerscheinungsabfragen. Folgeläufe: neun rotierende Beliebtheitsabfragen, sieben Neuerscheinungsgruppen, sieben Ablaufgruppen und drei Vorschaugruppen. Maximal 26 planmäßige Abfragen je Lauf (806 in 31 Tagen); API-Header-Reserve bleibt aktiv, manuelle Läufe zählen zusätzlich. Gruppierte Ergebnisse sind erste Seiten, keine vollständigen Kataloge. Alte Rubriken werden bei Fehlern bis zu acht Tage beibehalten; bekannte vergangene Vorschau-/Ablaufdaten werden entfernt.
+- Einstellungen: Anbieterstatus mit Anzahl importierter Titel und Abrufdiagnose. waipu.tv ohne Katalogintegration.
+- API-Mocktest und JS-DOM-Stubs erfolgreich, realer Browserzugriff in Testumgebung blockiert. Live-Workflow und Touch-Bedienung noch zu testen.
