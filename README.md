@@ -21,3 +21,9 @@ Acht App-Dateien ersetzen und nur den aktualisierten Streaming-Workflow unter .g
 
 ## v0.8.7
 Acht App-Dateien ersetzen. Keine Workflow- oder Secret-Änderung. EPG-Parser wird einmal neu geladen. TV/Sport-Karten ohne funktionierende Bilder nutzen volle Textbreite, Sender sortierbar, Home je Rubrik drei Einträge mit Ausklappen, Primetime nach Genrepräferenz, Datum und Senderreihenfolge. Sporterkennung für Kinderformate und Magazine verschärft.
+
+### v0.8.8
+- TV: unabhängige Senderkarten, Wischen oder Pfeile, gesamter verfügbarer ausgewählter Tag; Jetzt/20:15/22:00 setzen alle Karten zurück. Kein Sortierwechsel oder Ganzer Tag mehr.
+- Einheitliches Streaming-Coverlayout; mitwandernde Rubriküberschriften nur auf Streaming.
+- Bereichsfarben in Dark/Light Mode; nur aktiver Navigationspunkt farbig.
+- Update: acht App-Dateien ersetzen. Workflows, verschlüsselte Daten und Secrets unverändert.
