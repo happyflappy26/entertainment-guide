@@ -32,6 +32,7 @@ jobs:
           names={'netflix':'Netflix','prime':'Prime Video','rtl':'RTL+','disney':'Disney+','apple':'Apple TV','hbo':'HBO Max','joyn':'Joyn','wow':'WOW','paramount':'Paramount+','magentatv':'MagentaTV','arte':'ARTE','zdf':'ZDF','crunchyroll':'Crunchyroll','curiosity':'Curiosity Stream','globoplay':'Globoplay','kanopy':'Kanopy','mubi':'Mubi','plutotv':'Pluto TV','zee5':'Zee5'}
           rows={}
           calls=0
+          quota={}
           def api(path, **params):
               global calls
               if calls>=24: return None
@@ -42,6 +43,8 @@ jobs:
                   with urllib.request.urlopen(req,timeout=30) as r:
                       print(path, r.status, 'Kontingent:',r.headers.get('X-Quota-Used','?'))
                       used=r.headers.get('X-Quota-Used'); granted=r.headers.get('X-Quota-Granted')
+                      if used and granted and used.isdigit() and granted.isdigit():
+                          quota.update(used=int(used),limit=int(granted),stamp=int(time.time()*1000))
                       if used and granted and used.isdigit() and granted.isdigit() and int(used)>=int(granted)-25:
                           raise SystemExit('Kontingentreserve erreicht; vorherigen Datenstand behalten')
                       return json.load(r)
@@ -61,7 +64,7 @@ jobs:
                   ident='motn-'+str(s['id'])+'-'+service
                   genres=s.get('genres') or []
                   posters=s.get('imageSet',{}).get('verticalPoster',{}) or {}
-                  row=rows.setdefault(ident,dict(id=ident,t=s['title'],p=names[service],k='Serien' if s.get('showType')=='series' else 'Filme',g=genres[0].get('name','Unbekannt') if genres else 'Unbekannt',d=s.get('overview') or '',rating=round((s.get('rating') or 0)/10,1),season=s.get('seasonCount') or 0,poster=posters.get('w240') or posters.get('w480') or '',link=opts[0].get('link','') if opts else '',included=True,real=True,sections=[],section=section,highlight=False))
+                  row=rows.setdefault(ident,dict(id=ident,t=s['title'],p=names[service],k='Serien' if s.get('showType')=='series' else 'Filme',g=genres[0].get('name','Unbekannt') if genres else 'Unbekannt',genres=[g.get('name','Unbekannt') for g in genres if isinstance(g,dict)],d=s.get('overview') or '',rating=round((s.get('rating') or 0)/10,1),season=s.get('seasonCount') or 0,poster=posters.get('w240') or posters.get('w480') or '',link=opts[0].get('link','') if opts else '',included=True,real=True,sections=[],section=section,highlight=False))
                   if section not in row['sections']: row['sections'].append(section)
                   row['highlight']=row['highlight'] or highlight
           for service in ('netflix','prime','rtl'):
@@ -73,7 +76,7 @@ jobs:
           for service in ('rtl','disney','apple','hbo','wow','paramount','joyn','magentatv','arte','zdf','mubi','plutotv'):
               store(api('/shows/search/filters',catalogs=service+'.subscription',order_by='popularity',order_direction='desc'),service,'Beliebt',True)
           if not rows: raise SystemExit('Keine Daten; kein Import erstellt')
-          payload=json.dumps(dict(version=1,stamp=int(time.time()*1000),rows=list(rows.values())),ensure_ascii=False).encode()
+          payload=json.dumps(dict(version=1,stamp=int(time.time()*1000),rows=list(rows.values()),quota=quota or None),ensure_ascii=False).encode()
           salt=os.urandom(16); iv=os.urandom(12)
           derived=pbkdf2_hmac('sha256',password.encode(),salt,600000,32)
           cipher=AESGCM(derived).encrypt(iv,payload,None)
