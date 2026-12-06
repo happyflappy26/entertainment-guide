@@ -35,3 +35,8 @@ Acht App-Dateien ersetzen UND `.github/workflows/streaming-import.yml` aktualisi
 - 19 bisher bekannte Anbieter-IDs werden gleich behandelt. Erster Lauf: je Anbieter individuelle Beliebtheitsabfrage plus sieben gruppierte Neuerscheinungsabfragen. Folgeläufe: neun rotierende Beliebtheitsabfragen, sieben Neuerscheinungsgruppen, sieben Ablaufgruppen und drei Vorschaugruppen. Maximal 26 planmäßige Abfragen je Lauf (806 in 31 Tagen); API-Header-Reserve bleibt aktiv, manuelle Läufe zählen zusätzlich. Gruppierte Ergebnisse sind erste Seiten, keine vollständigen Kataloge. Alte Rubriken werden bei Fehlern bis zu acht Tage beibehalten; bekannte vergangene Vorschau-/Ablaufdaten werden entfernt.
 - Einstellungen: Anbieterstatus mit Anzahl importierter Titel und Abrufdiagnose. waipu.tv ohne Katalogintegration.
 - API-Mocktest und JS-DOM-Stubs erfolgreich, realer Browserzugriff in Testumgebung blockiert. Live-Workflow und Touch-Bedienung noch zu testen.
+
+### v0.8.10 – Synchronisierte TV-Navigation und Fußballfilter
+- Wischen setzt die gemeinsame Programmzeit auf den Start der gewählten Sendung; bei über Mitternacht laufenden Sendungen auf den Beginn des gewählten Tages. Andere Sender zeigen die zu diesem Zeitpunkt laufende Sendung, sofern im Feed vorhanden und passend zu den Filtern.
+- Einstellungen > Sportinteressen > Fußball: Wettbewerbe und Sendungsformate, separate Ausnahmen für Sportschau, aktuelles Sportstudio, Doppelpass und Bundesliga Pur. SPORT1 bleibt auswählbar. Unbekannte Wettbewerbe werden nicht automatisch ausgeschlossen.
+- Keine Änderung an den Workflows oder Secrets. Live-Kennzeichnung bleibt abhängig von den EPG-Angaben.

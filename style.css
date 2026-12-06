@@ -26,3 +26,6 @@ button.active,.chips.segmented button.active,.detail-bookmark.active{color:var(-
 .tv-swipe-content{overflow:hidden;touch-action:pan-y;cursor:grab}.tv-track{display:flex;width:300%;transform:translate3d(-33.333333%,0,0);align-items:stretch}.tv-slide{width:33.333333%;flex:0 0 33.333333%;min-width:0;box-sizing:border-box;padding:0 3px}.tv-track:active{cursor:grabbing}.tv-slide .tile{height:auto}.provider-status{display:grid;grid-template-columns:1fr auto;gap:4px;padding:10px 0;border-bottom:1px solid var(--line)}.provider-status small{grid-column:1/-1;color:var(--muted);overflow-wrap:anywhere}@media(prefers-reduced-motion:reduce){.tv-track{transition-duration:0ms!important}}
 
 .stream-more{display:block;width:100%;margin:10px 0 0;color:var(--stream)}
+
+/* v0.8.10: shared TV time and football preferences */
+.tv-reference{color:var(--tv);font-weight:750;margin:8px 0 2px;font-variant-numeric:tabular-nums;font-size:16px}.football-settings{margin:12px 0}.football-sub{border:1px solid var(--line);border-radius:10px;padding:10px;margin:9px 0}.football-sub summary{font-weight:700;cursor:pointer}.football-options{display:grid;gap:8px;margin-top:12px}.football-options label{display:flex;align-items:center;gap:10px;min-height:32px}.football-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.football-actions button{font-size:12px}
