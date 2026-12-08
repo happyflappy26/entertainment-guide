@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
   workflow_run:
-    workflows: ["Entertainment Guide - Streamingimport", "Entertainment Guide - RTL Sportimport"]
+    workflows: ["Entertainment Guide - Streamingimport", "Entertainment Guide - RTL Sportimport", "Entertainment Guide - Live Sportimport"]
     types: [completed]
     branches: [main]
 permissions:
@@ -31,7 +31,7 @@ jobs:
         run: |
           mkdir site
           cp index.html app.js style.css manifest.json sw.js icon-192.png icon-512.png site/
-          for f in streaming-encrypted.json rtl-sport-encrypted.json; do
+          for f in streaming-encrypted.json rtl-sport-encrypted.json live-sport-encrypted.json; do
             if [ -f "$f" ]; then cp "$f" site/; fi
           done
       - uses: actions/upload-pages-artifact@v4

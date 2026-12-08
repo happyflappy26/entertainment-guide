@@ -1,0 +1,115 @@
+name: Entertainment Guide - Live Sportimport
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */6 * * *"
+permissions:
+  contents: write
+concurrency:
+  group: extra-live-sport-import
+  cancel-in-progress: false
+jobs:
+  fetch:
+    if: ${{ vars.ENABLE_ENCRYPTED_PUBLISH == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Install dependencies
+        run: python3 -m pip install --user beautifulsoup4 cryptography
+      - name: Fetch confirmed Prime Video fixtures
+        env:
+          STREAMING_IMPORT_PASSWORD: ${{ secrets.STREAMING_IMPORT_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import os,re,json,time,base64,hashlib,urllib.request
+          from pathlib import Path
+          from datetime import datetime,timedelta
+          from zoneinfo import ZoneInfo
+          from bs4 import BeautifulSoup
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          TZ=ZoneInfo('Europe/Berlin')
+          URL='https://www.aboutamazon.de/news/entertainment/neue-filme-serien-prime-video'
+          MONTHS=dict(zip('Januar Februar März April Mai Juni Juli August September Oktober November Dezember'.split(),range(1,13)))
+          def entry(title,dt,source=URL,coverage=None,end=None):
+              start=int(dt.timestamp()*1000)
+              ident='prime-ucl-'+hashlib.sha256((title.casefold()+'|'+dt.date().isoformat()).encode()).hexdigest()[:20]
+              return dict(id=ident,t='Champions League: '+title,p='Prime Video',g='Fußball',start=start,stop=int((end or dt+timedelta(hours=3)).timestamp()*1000),highlight=True,football={'format':'Live-Spiele','competitions':['Champions League']},link=source,d='Anstoß '+dt.strftime('%H:%M')+' Uhr. '+('Vorberichterstattung ab '+coverage+' Uhr. ' if coverage else '')+'In Prime enthalten; laut deutscher Amazon-Programmankündigung. Endzeit nicht als Sendetermin bestätigt.')
+          def parse(html,now):
+              soup=BeautifulSoup(html,'html.parser')
+              for tag in soup(['script','style','noscript']):tag.decompose()
+              text=' '.join(soup.stripped_strings)
+              year_match=re.search(r'Prime Video im (?:'+'|'.join(MONTHS)+r')\s+(20\d{2})',text,re.I)
+              if not year_match: return []
+              year=int(year_match[1]); rows={}
+              # Only explicit German live-and-exclusive match announcements with a date and kickoff.
+              pattern=r'Am\s+\w+,?\s+den\s+(\d{1,2})\.\s*('+'|'.join(MONTHS)+r'),?\s+überträgt Prime Video das Topspiel der UEFA Champions League,?\s+([^,.]{3,110}?)\s*,\s*live und exklusiv(.{0,800}?)Das Spiel ab\s+(\d{1,2}:\d{2})\s*Uhr'
+              for m in re.finditer(pattern,text,re.I):
+                  day,month,title,body,kick=m.groups()
+                  if not re.search(r'\sgegen\s|\svs\.?\s|\s[–-]\s',title,re.I):continue
+                  h,mi=map(int,kick.split(':'))
+                  try:dt=datetime(year,MONTHS[month.capitalize()],int(day),h,mi,tzinfo=TZ)
+                  except ValueError:continue
+                  if not now-timedelta(hours=3)<=dt<=now+timedelta(days=90):continue
+                  coverage=re.search(r'ab\s+(\d{1,2}:\d{2})\s*Uhr',body)
+                  row=entry(title,dt,coverage=coverage[1] if coverage else None);rows[row['id']]=row
+              return list(rows.values())
+          def main():
+              password=os.environ['STREAMING_IMPORT_PASSWORD']; assert len(password)>=24
+              now=datetime.now(TZ); path=Path('live-sport-encrypted.json'); old=[]
+              if path.exists():
+                  o=json.loads(path.read_text()); dec=base64.b64decode; key=hashlib.pbkdf2_hmac('sha256',password.encode(),dec(o['salt']),600000,32)
+                  old=json.loads(AESGCM(key).decrypt(dec(o['iv']),dec(o['data']),None))['rows']
+              try:
+                  req=urllib.request.Request(URL,headers={'User-Agent':'EntertainmentGuide/0.8.11','Accept-Language':'de-DE'})
+                  with urllib.request.urlopen(req,timeout=35) as r: found=parse(r.read(5000000),now)
+                  status='Amazon DE: '+str(len(found))+' Termine erkannt; begrenzte Monatsvorschau'
+              except (OSError,ValueError) as e:
+                  found=[];status='Amazon DE: Abruf fehlgeschlagen ('+type(e).__name__+'); bisherige bestätigte Termine bleiben'
+              # Independently verified announcement, expires automatically; never recurs on a weekday rule.
+              seed=entry('FC Bayern München gegen Slavia Prag',datetime(2026,12,8,21,0,tzinfo=TZ),coverage='20:00',end=datetime(2026,12,9,0,0,tzinfo=TZ))
+              active=lambda x:x['stop']>int(now.timestamp()*1000)
+              rows={x['id']:x for x in old if active(x)}
+              for x in found:rows[x['id']]=x
+              if not found and active(seed) and not any(x['start']==seed['start'] for x in rows.values()):
+                  rows[seed['id']]=seed;status+='; redaktionell bestätigter Ersatztermin 08.12.2026'
+              payload=json.dumps(dict(version=1,stamp=int(time.time()*1000),rows=sorted(rows.values(),key=lambda x:x['start']),sourceStatus=status),ensure_ascii=False).encode()
+              salt=os.urandom(16);iv=os.urandom(12);key=hashlib.pbkdf2_hmac('sha256',password.encode(),salt,600000,32);enc=lambda x:base64.b64encode(x).decode()
+              path.write_text(json.dumps(dict(format='eg-live-sport-encrypted-v1',salt=enc(salt),iv=enc(iv),data=enc(AESGCM(key).encrypt(iv,payload,None)))))
+              print(status,'| Aktive Termine:',len(rows))
+          if __name__=='__main__':main()
+          PY
+
+      - name: Save encrypted snapshot to public app repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+          DATA_FILE: live-sport-encrypted.json
+        run: |
+          python3 - <<'PY'
+          import os, json, base64, urllib.request, urllib.error, urllib.parse, time
+          token=os.environ['GH_TOKEN']
+          root='https://api.github.com/repos/'+os.environ['REPOSITORY']
+          headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'EntertainmentGuide'}
+          def request(url, method='GET', payload=None):
+              req=urllib.request.Request(url,method=method,headers={**headers,'Content-Type':'application/json'},data=json.dumps(payload).encode() if payload is not None else None)
+              with urllib.request.urlopen(req,timeout=40) as r: return json.load(r)
+          if os.environ['REPOSITORY'] != 'happyflappy26/entertainment-guide':
+              raise SystemExit('Abbruch: falsches App-Repository')
+          file=os.environ['DATA_FILE']; branch=os.environ['BRANCH']; url=root+'/contents/'+file
+          content=base64.b64encode(open(file,'rb').read()).decode()
+          for attempt in range(4):
+              payload={'message':'Refresh encrypted '+file,'content':content,'branch':branch}
+              try:
+                  payload['sha']=request(url+'?'+urllib.parse.urlencode({'ref':branch}))['sha']
+              except urllib.error.HTTPError as e:
+                  if e.code!=404: raise
+              try:
+                  request(url,'PUT',payload); print('Verschluesselter Datenstand gespeichert:',file); break
+              except urllib.error.HTTPError as e:
+                  if e.code not in (409,422) or attempt==3: raise
+                  time.sleep(2**attempt)
+          PY
